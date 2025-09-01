@@ -1,0 +1,54 @@
+# 📦 Step 1: Import libraries for data handling, graph creation, and plotting
+import pandas as pd
+import networkx as nx
+import matplotlib.pyplot as plt
+
+# 📁 Step 2: Ask user for file name and load the IPDR file
+import os
+
+filename = input("Enter the IPDR file name (with .csv or .xlsx extension): ")
+
+# Check if the file exists
+if not os.path.exists(filename):
+    print("❌ File not found. Please check the name and try again.")
+    exit()
+
+# Load the file based on its format
+if filename.endswith('.csv'):
+    df = pd.read_csv(filename)
+elif filename.endswith('.xlsx'):
+    df = pd.read_excel(filename)
+else:
+    print("❌ Unsupported file format. Please use .csv or .xlsx only.")
+    exit()
+
+# 🧹 Step 3: Clean the data
+# Remove rows with missing A or B party numbers
+df = df.dropna(subset=['A_party_number', 'B_party_number'])
+
+# Convert Timestamp column to proper datetime format
+df['Timestamp'] = pd.to_datetime(df['Timestamp'])
+
+# 🕵️ Step 4: Mark sessions as suspicious if data volume is high
+df['Suspicious'] = df['Data_volume'].apply(lambda x: 'Yes' if float(str(x).replace('MB', '').strip()) > 2.5 else 'No')
+
+# 🔗 Step 5: Count how many times each A ↔ B pair interacted
+connection_map = df.groupby(['A_party_number', 'B_party_number']).size().reset_index(name='Interaction_Count')
+
+# 🌐 Step 6: Create a graph using the connection map
+G = nx.from_pandas_edgelist(connection_map, 
+                            source='A_party_number', 
+                            target='B_party_number', 
+                            edge_attr='Interaction_Count')
+
+# 🎨 Step 7: Show the graph with labels and interaction counts
+plt.figure(figsize=(12, 8))  # Set graph size
+pos = nx.spring_layout(G, k=0.5)  # Arrange nodes with spacing
+nx.draw(G, pos, with_labels=True, node_color='skyblue', edge_color='gray', node_size=800, font_size=10)
+nx.draw_networkx_edge_labels(G, pos, edge_labels={(row['A_party_number'], row['B_party_number']): row['Interaction_Count'] for _, row in connection_map.iterrows()})
+plt.title("A ↔ B Party Connection Map from IPDR Logs")
+plt.show()
+
+# 💾 Step 8: Save cleaned data and graph image
+df.to_csv('cleaned_ipdrdata.csv', index=False)
+plt.savefig('ipdr_connection_map.png')
